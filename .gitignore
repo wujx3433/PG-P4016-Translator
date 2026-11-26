@@ -1,0 +1,21 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# 运行产物
+config.json
+dumps/
+诊断日志.txt
+*.log
+
+# 打包/构建
+build/
+dist/
+*.spec
+.pyi/
+
+# 系统
+.DS_Store
+Thumbs.db

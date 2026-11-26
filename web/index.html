@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PG-P4016 映射器</title>
+<style>
+  :root {
+    --bg:#0e1014; --panel:#151920; --line:#262d38; --text:#e6e9ef; --dim:#868f9f;
+    --accent:#5aa9ff; --hot:#ff5d5d;
+    --tri:#35d07f; --sq:#ff6bb5; --cross:#5aa9ff; --cir:#ff5d5d;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+  header { display:flex; align-items:center; gap:14px; padding:12px 20px;
+           border-bottom:1px solid var(--line); background:var(--panel);
+           position:sticky; top:0; z-index:10; }
+  h1 { font-size:15px; margin:0; font-weight:600; }
+  .dot { width:8px; height:8px; border-radius:50%; background:#555; }
+  .dot.on { background:#3ddc84; box-shadow:0 0 8px #3ddc84; }
+
+  /* 启用状态横幅 */
+  .banner { display:flex; align-items:center; justify-content:center; gap:16px;
+            padding:11px 20px; font-size:13.5px; border-bottom:1px solid var(--line);
+            transition:.2s; }
+  .banner.off { background:#3a2a10; color:#ffd79a; }
+  .banner.on  { background:#0f2f1e; color:#8ef0b8; }
+  .banner b { font-weight:700; }
+  .banner button { padding:6px 16px; font-size:13px; font-weight:700; border-radius:8px;
+                   border:none; cursor:pointer; }
+  .banner.off button { background:#ffb86b; color:#2a1a05; animation:pulse 1.6s infinite; }
+  .banner.on button  { background:#2f7d55; color:#dfffe9; }
+  @keyframes pulse {
+    0%,100% { box-shadow:0 0 0 0 rgba(255,184,107,.55); }
+    50%     { box-shadow:0 0 0 10px rgba(255,184,107,0); }
+  }
+  .chip { font-size:11px; padding:2px 9px; border-radius:10px; font-weight:600; }
+  .chip.off { background:#3a2a10; color:#ffb86b; border:1px solid #7a5a22; }
+  .chip.on  { background:#0f2f1e; color:#3ddc84; border:1px solid #2f7d55; }
+  .spacer { flex:1; }
+  button, select { background:#1e2530; color:var(--text); border:1px solid var(--line);
+           border-radius:7px; padding:6px 11px; font-size:13px; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  button.primary { background:var(--accent); color:#06121f; border-color:transparent; font-weight:600; }
+  button.on { background:#3ddc84; color:#06210f; border-color:transparent; }
+
+  main { display:grid; grid-template-columns:1fr 330px; gap:16px; padding:16px; }
+  @media (max-width:980px){ main{ grid-template-columns:1fr; } }
+
+  .board { background:var(--panel); border:1px solid var(--line); border-radius:16px;
+           padding:20px 22px 26px; display:flex; flex-direction:column; gap:18px; }
+
+  .topline { display:flex; align-items:center; justify-content:space-between; }
+  .swbox { display:flex; align-items:center; gap:8px; color:var(--dim); font-size:12px; }
+  .sw { width:44px; height:22px; border-radius:11px; background:#232b37;
+        border:1px solid var(--line); position:relative; }
+  .sw i { position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%;
+          background:#4a5464; transition:.2s; }
+  .home { width:52px; height:52px; border-radius:50%; border:2px solid var(--hot);
+          color:var(--hot); display:flex; align-items:center; justify-content:center;
+          font-size:11px; font-weight:700; cursor:pointer; }
+  .home.active { background:var(--hot); color:#fff; box-shadow:0 0 16px rgba(255,93,93,.6); }
+
+  .mid { display:flex; align-items:center; gap:18px; flex-wrap:wrap; justify-content:space-between; }
+
+  .stick { width:96px; height:96px; border-radius:50%; border:1px solid var(--line);
+           position:relative; background:#191f28; flex:0 0 auto; }
+  .stick .knob { position:absolute; width:20px; height:20px; border-radius:50%;
+                 background:var(--accent); left:50%; top:50%; transform:translate(-50%,-50%);
+                 transition:.04s; }
+  .stick .lbl { position:absolute; bottom:-18px; width:100%; text-align:center;
+                font-size:10px; color:var(--dim); }
+
+  .dpad { display:grid; grid-template-columns:repeat(3,30px); grid-template-rows:repeat(3,30px);
+          flex:0 0 auto; }
+  .dpad .ctrl { width:30px; height:30px; border-radius:6px; font-size:12px; }
+  .dpad .mid-empty { border:none; background:transparent; }
+
+  .touchpad { width:170px; height:104px; border:1px dashed var(--line); border-radius:8px;
+              display:flex; flex-direction:column; align-items:center; justify-content:center;
+              color:#5b6474; font-size:12px; flex:0 0 auto; }
+  .touchpad small { font-size:10px; opacity:.7; }
+  .touchpad { position:relative; overflow:hidden; }
+  .tdot { position:absolute; width:10px; height:10px; border-radius:50%;
+          background:var(--hot); box-shadow:0 0 8px var(--hot);
+          transform:translate(-50%,-50%); display:none; pointer-events:none; }
+  .touchpad.active { border-color:var(--hot); }
+
+  .smallrow { display:flex; gap:6px; flex-wrap:wrap; }
+  .ctrl { border:1px solid var(--line); background:#1c222c; border-radius:8px;
+          display:flex; align-items:center; justify-content:center; cursor:pointer;
+          user-select:none; color:var(--dim); font-weight:600; transition:.08s; }
+  .ctrl:hover { border-color:var(--accent); color:var(--text); }
+  .ctrl.sel { outline:2px solid var(--accent); outline-offset:2px; }
+  .ctrl.active { background:var(--hot); color:#fff; border-color:var(--hot);
+                 box-shadow:0 0 12px rgba(255,93,93,.45); }
+  .small { padding:6px 9px; font-size:11px; min-width:40px; }
+  .dead { opacity:.45; cursor:not-allowed; }
+
+  .slider { position:relative; height:56px; border:1px solid var(--line); border-radius:10px;
+            background:linear-gradient(90deg,#1a212b 0 50%,#161c24 50% 100%); overflow:hidden; }
+  .slider .half { position:absolute; top:0; bottom:0; width:50%; }
+  .slider .half.l{ left:0; } .slider .half.r{ right:0; }
+  .slider .halflbl { position:absolute; top:5px; font-size:10px; color:var(--dim); }
+  .slider .mark { position:absolute; top:0; bottom:0; width:3px; background:var(--hot);
+                  box-shadow:0 0 10px var(--hot); transition:.03s; }
+  .slider .center { position:absolute; left:50%; top:0; bottom:0; width:1px; background:#2e3644; }
+
+  .buttons { display:flex; justify-content:space-around; align-items:center; padding-top:6px; }
+  .big { width:118px; height:118px; border-radius:50%; font-size:34px; border-width:2px;
+         background:#141a22; }
+  .big[data-c="btn:4"] { border-color:var(--tri); color:var(--tri); }
+  .big[data-c="btn:1"] { border-color:var(--sq);  color:var(--sq); }
+  .big[data-c="btn:2"] { border-color:var(--cross); color:var(--cross); }
+  .big[data-c="btn:3"] { border-color:var(--cir); color:var(--cir); }
+  .big[data-c="btn:4"].active { background:var(--tri); color:#06210f; box-shadow:0 0 22px rgba(53,208,127,.6); }
+  .big[data-c="btn:1"].active { background:var(--sq); color:#2a0a1c; box-shadow:0 0 22px rgba(255,107,181,.6); }
+  .big[data-c="btn:2"].active { background:var(--cross); color:#06121f; box-shadow:0 0 22px rgba(90,169,255,.6); }
+  .big[data-c="btn:3"].active { background:var(--cir); color:#2a0808; box-shadow:0 0 22px rgba(255,93,93,.6); }
+
+  .note { font-size:11px; color:var(--dim); display:flex; gap:14px; flex-wrap:wrap; }
+  .note b { color:var(--text); font-weight:600; }
+  .badge { display:inline-block; padding:1px 8px; border-radius:10px; font-size:10px;
+           background:#232b37; color:var(--accent); margin-left:6px; }
+
+  aside { display:flex; flex-direction:column; gap:12px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px; }
+  .card h2 { font-size:11px; margin:0 0 10px; color:var(--dim); letter-spacing:.8px;
+             text-transform:uppercase; font-weight:600; }
+  .bindrow { display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:8px; cursor:pointer; }
+  .bindrow:hover { background:#1c222c; }
+  .bindrow.sel { background:#1b2735; outline:1px solid var(--accent); }
+  .bindrow .name { flex:1; font-size:13px; }
+  .bindrow .key { font-family:ui-monospace,Menlo,monospace; font-size:12px; background:#222a36;
+                  border:1px solid var(--line); border-radius:6px; padding:2px 8px;
+                  min-width:52px; text-align:center; color:var(--accent); }
+  .bindrow .key.empty { color:#4a5262; }
+  .axisrow { font-size:12px; }
+  .axisbar { height:5px; background:#222a36; border-radius:3px; position:relative; }
+  .axisbar i { position:absolute; top:0; bottom:0; width:2px; background:var(--accent); }
+  .hint { font-size:12px; color:var(--dim); line-height:1.6; }
+  .capture { color:var(--hot); font-weight:600; }
+</style>
+</head>
+<body>
+<header>
+  <h1>PG-P4016 映射器</h1>
+  <span class="dot" id="dot"></span>
+  <span id="status" style="color:var(--dim);font-size:12px">未连接</span>
+  <div class="spacer"></div>
+  <label style="font-size:12px;color:var(--dim)">输出</label>
+  <select id="outSel">
+    <option value="keyboard">键盘</option>
+    <option value="xinput">XInput（仅 Windows）</option>
+  </select>
+  <button id="toggle">启用映射</button>
+  <button class="primary" id="save">保存</button>
+</header>
+
+<div class="banner off" id="banner">
+  <span id="bannerText">⚠ 映射<b>未启用</b>：现在按手台不会有任何反应，点右侧按钮才会开始翻译按键</span>
+  <button id="bannerBtn">启用映射</button>
+</div>
+
+<main>
+  <section class="board">
+    <!-- 顶层：切换开关 / HOME -->
+    <div class="topline">
+      <div style="display:flex;align-items:center;gap:10px">
+        <span style="color:var(--dim);font-size:11px;letter-spacing:.5px">HATSUNE MIKU · PROJECT DIVA</span>
+        <span class="chip off" id="chip">未启用</span>
+      </div>
+      <div class="home" data-c="btn:13">HOME</div>
+    </div>
+
+    <!-- 中层：双摇杆 / 十字 / 触摸板 / 小键组 -->
+    <div class="mid">
+      <div class="stick" id="stickL"><div class="knob" id="knobL"></div><div class="lbl">左摇杆</div></div>
+      <div class="stick" id="stickR"><div class="knob" id="knobR"></div><div class="lbl">右摇杆</div></div>
+
+      <div class="dpad">
+        <div></div><div class="ctrl" data-c="hat:0">↑</div><div></div>
+        <div class="ctrl" data-c="hat:6">←</div><div class="ctrl mid-empty"></div><div class="ctrl" data-c="hat:2">→</div>
+        <div></div><div class="ctrl" data-c="hat:4">↓</div><div></div>
+      </div>
+
+      <div class="touchpad" data-c="btn:14" id="pad">
+        <span>PS 触摸板</span><small>1920×960</small>
+        <i class="tdot" id="td0"></i><i class="tdot" id="td1"></i>
+      </div>
+
+      <div class="smallrow">
+        <div class="ctrl small dead" title="不产生输入">LED</div>
+        <div class="ctrl small" data-c="btn:5">L1</div>
+        <div class="ctrl small" data-c="btn:6">R1</div>
+        <div class="ctrl small" data-c="btn:7">L2</div>
+        <div class="ctrl small" data-c="btn:8">R2</div>
+        <div class="ctrl small" data-c="btn:10">OPTION</div>
+        <div class="ctrl small" data-c="btn:9">SHARE</div>
+      </div>
+    </div>
+
+    <!-- 滑条 -->
+    <div class="slider" id="slider">
+      <div class="half l"><span class="halflbl" style="left:8px">左段</span></div>
+      <div class="half r"><span class="halflbl" style="right:8px">右段</span></div>
+      <div class="center"></div>
+      <div class="mark" id="markL" style="left:0"></div>
+      <div class="mark" id="markR" style="left:50%"></div>
+    </div>
+
+    <div class="note">
+      <span><b>ARCADE</b>：从中线起算的相对滑动，触发即脉冲</span>
+      <span><b>NORMAL</b>：绝对位置，越阈值即按住</span>
+      <span>当前检测<b class="badge" id="modeBadge">—</b></span>
+    </div>
+
+    <!-- 底部四大键（街机顺序 △ □ × ○） -->
+    <div class="buttons">
+      <div class="ctrl big" data-c="btn:4">△</div>
+      <div class="ctrl big" data-c="btn:1">□</div>
+      <div class="ctrl big" data-c="btn:2">×</div>
+      <div class="ctrl big" data-c="btn:3">○</div>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>轴实时值</h2>
+      <div id="axisList" style="display:flex;flex-direction:column;gap:9px"></div>
+    </div>
+    <div class="card">
+      <h2>映射表</h2>
+      <div id="bindList" style="max-height:440px;overflow:auto"></div>
+      <p class="hint" id="hint">点任意控件或条目，再按键盘上想绑的键。</p>
+      <div id="xface" style="display:none;margin-top:12px;border-top:1px solid var(--line);padding-top:12px">
+        <h2 style="font-size:11px;color:var(--dim);margin:0 0 8px;letter-spacing:.8px">XINPUT 面键</h2>
+        <div id="xfaceList" style="display:flex;flex-direction:column;gap:6px"></div>
+        <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
+          <button data-preset="xbox">Xbox</button>
+          <button data-preset="switch">Switch Pro</button>
+          <button data-preset="ps">PS 语义</button>
+        </div>
+      </div>
+      <p class="hint" id="xhint" style="display:none;color:#ffb86b">
+        XInput 模式使用内置直通映射：□=X ×=A ○=B △=Y，L1/R1=肩键，L2/R2=模拟扳机，
+        share/options=Back/Start，HOME=Guide，十字=方向键，双摇杆直通。键盘映射不生效。
+      </p>
+    </div>
+  </aside>
+</main>
+
+<script>
+const AXES = ["X","Y","Z","Rz"];
+const BTNS = [
+  ["btn:13","HOME"],["btn:4","△ 三角"],["btn:1","□ 方框"],["btn:2","× 叉"],["btn:3","○ 圈"],
+  ["btn:5","L1"],["btn:6","R1"],["btn:7","L2"],["btn:8","R2"],
+  ["btn:9","SHARE"],["btn:10","OPTION"],["btn:14","触摸板 按压"],
+  ["touch:left","触摸板 左半"],["touch:right","触摸板 右半"],
+];
+const HATS = [["hat:0","十字 ↑"],["hat:2","十字 →"],["hat:4","十字 ↓"],["hat:6","十字 ←"]];
+
+let cfg = {bindings:{}, enabled:false, axis_threshold:40, axis_deadzone:12};
+let state = {connected:false,bits:[],hat:8,axes:{X:128,Y:128,Z:128,Rz:128},detected:"arcade",hz:0};
+let selected = null, capturing = false, lastDetected = null;
+
+const KEYMAP = {" ":"space","ArrowUp":"up","ArrowDown":"down","ArrowLeft":"left","ArrowRight":"right",
+  "Enter":"enter","Escape":"esc","Shift":"shift","Control":"ctrl","Alt":"alt","Tab":"tab","Backspace":"backspace"};
+
+function axisControls() {
+  if (state.detected === "arcade") {
+    return [["axis:X-","滑条 左段 ←"],["axis:X+","滑条 左段 →"],
+            ["axis:Z-","滑条 右段 ←"],["axis:Z+","滑条 右段 →"]];
+  }
+  return [["axis:X-","左摇杆 ←"],["axis:X+","左摇杆 →"],["axis:Y-","左摇杆 ↑"],["axis:Y+","左摇杆 ↓"],
+          ["axis:Z-","右摇杆 ←"],["axis:Z+","右摇杆 →"],["axis:Rz-","右摇杆 ↑"],["axis:Rz+","右摇杆 ↓"]];
+}
+function allControls(){ return BTNS.concat(HATS).concat(axisControls()); }
+
+function renderBinds() {
+  const box = document.getElementById("bindList");
+  box.innerHTML = "";
+  for (const [id,name] of allControls()) {
+    const v = cfg.bindings[id] || "";
+    const row = document.createElement("div");
+    row.className = "bindrow" + (selected === id ? " sel" : "");
+    const shown = (capturing && selected === id) ? "按键…" : (v || "—");
+    row.innerHTML = `<span class="name">${name}</span><span class="key ${v?"":"empty"}">${shown}</span>`;
+    row.onclick = () => { selected = id; capturing = true; renderBinds(); };
+    box.appendChild(row);
+  }
+  document.querySelectorAll(".sel").forEach(e => e.classList.remove("sel"));
+  const el = document.querySelector(`[data-c="${selected}"]`);
+  if (el) el.classList.add("sel");
+}
+
+function renderAxes() {
+  const box = document.getElementById("axisList");
+  box.innerHTML = "";
+  for (const a of AXES) {
+    const v = state.axes[a] ?? 128;
+    const row = document.createElement("div");
+    row.className = "axisrow";
+    row.innerHTML = `<div style="display:flex;justify-content:space-between">
+        <span style="color:var(--dim)">${a}</span><span>${v}</span></div>
+      <div class="axisbar"><i style="left:${Math.round(v/255*100)}%"></i></div>`;
+    box.appendChild(row);
+  }
+}
+
+function renderLive() {
+  document.getElementById("dot").className = "dot" + (state.connected ? " on" : "");
+  document.getElementById("status").textContent =
+    state.connected ? `已连接 · ${state.hz || 0} Hz` : "未连接";
+
+  const sets = {0:[0],1:[0,2],2:[2],3:[2,4],4:[4],5:[4,6],6:[6],7:[6,0]};
+  document.querySelectorAll("[data-c]").forEach(el => {
+    const id = el.dataset.c; let on = false;
+    if (id.startsWith("btn:")) on = state.bits.includes(+id.slice(4));
+    else if (id.startsWith("hat:")) on = (sets[state.hat]||[]).includes(+id.slice(4));
+    el.classList.toggle("active", on);
+  });
+
+  const knob = (id,x,y) => { const e=document.getElementById(id);
+    e.style.left=(x/255*100)+"%"; e.style.top=(y/255*100)+"%"; };
+  knob("knobL", state.axes.X, state.axes.Y);
+  knob("knobR", state.axes.Z, state.axes.Rz);
+
+  const arcade = state.detected === "arcade";
+  document.getElementById("modeBadge").textContent = arcade ? "ARCADE" : "NORMAL";
+  const mL = document.getElementById("markL"), mR = document.getElementById("markR");
+  mL.style.left = Math.min(49, state.axes.X/255*50) + "%";
+  mR.style.left = (50 + Math.min(49, state.axes.Z/255*50)) + "%";
+
+  const pad = document.getElementById("pad");
+  for (let i = 0; i < 2; i++) {
+    const el = document.getElementById("td" + i);
+    const t = (state.touch || [])[i];
+    if (t && t.a) {
+      el.style.display = "block";
+      el.style.left = (t.x / 1919 * 100) + "%";
+      el.style.top  = (t.y / 959 * 100) + "%";
+    } else {
+      el.style.display = "none";
+    }
+  }
+  pad.classList.toggle("active", (state.bits || []).includes(14));
+
+  if (state.detected !== lastDetected) {
+    lastDetected = state.detected;
+    renderBinds();
+  }
+  renderAxes();
+}
+
+document.querySelectorAll("[data-c]").forEach(el => {
+  el.onclick = () => { selected = el.dataset.c; capturing = true; renderBinds(); };
+});
+
+window.addEventListener("keydown", e => {
+  if (!capturing || !selected) return;
+  e.preventDefault();
+  const k = KEYMAP[e.key] || (e.key.length === 1 ? e.key.toLowerCase() : null);
+  if (!k) return;
+  cfg.bindings[selected] = k;
+  capturing = false;
+  renderBinds();
+});
+
+const outSel = document.getElementById("outSel");
+outSel.onchange = async e => {
+  const r = await fetch("/api/config", {method:"POST", headers:{"Content-Type":"application/json"},
+                                        body: JSON.stringify({output: e.target.value})});
+  const j = await r.json();
+  cfg = {...cfg, ...(j.config || {})};
+  outSel.value = cfg.output || "keyboard";
+  updateOutputUI();
+};
+
+function updateEnableUI() {
+  const on = !!cfg.enabled;
+  const banner = document.getElementById("banner");
+  banner.className = "banner " + (on ? "on" : "off");
+  document.getElementById("bannerText").innerHTML = on
+    ? "✅ 映射<b>已启用</b>：按键正在翻译输出"
+    : "⚠ 映射<b>未启用</b>：现在按手台不会有任何反应，点右侧按钮才会开始翻译按键";
+  document.getElementById("bannerBtn").textContent = on ? "关闭映射" : "启用映射";
+  const chip = document.getElementById("chip");
+  chip.className = "chip " + (on ? "on" : "off");
+  chip.textContent = on ? "运行中" : "未启用";
+  const t = document.getElementById("toggle");
+  t.textContent = on ? "映射已启用" : "启用映射";
+  t.classList.toggle("on", on);
+}
+
+document.getElementById("bannerBtn").onclick = async () => {
+  cfg.enabled = !cfg.enabled;
+  updateEnableUI();
+  await post({enabled: cfg.enabled});
+};
+
+document.getElementById("toggle").onclick = async () => {
+  cfg.enabled = !cfg.enabled;
+  updateEnableUI();
+  await post({enabled: cfg.enabled});
+};
+
+document.getElementById("save").onclick = async () => {
+  await post({bindings: cfg.bindings, enabled: cfg.enabled});
+  const b = document.getElementById("save");
+  b.textContent = "已保存";
+  setTimeout(() => b.textContent = "保存", 1000);
+};
+
+const FACE_LABELS = {1:"□ 方框", 2:"× 叉", 3:"○ 圈", 4:"△ 三角"};
+const FACE_PRESETS = {
+  xbox:   {"1":"X","2":"A","3":"B","4":"Y"},
+  switch: {"1":"Y","2":"B","3":"A","4":"X"},
+  ps:     {"1":"X","2":"B","3":"A","4":"Y"}
+};
+
+function renderXFace() {
+  const box = document.getElementById("xfaceList");
+  box.innerHTML = "";
+  cfg.xinput_face = cfg.xinput_face || {"1":"X","2":"A","3":"B","4":"Y"};
+  for (const bit of [1,2,3,4]) {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;gap:8px;font-size:13px";
+    row.innerHTML = `<span style="flex:1">${FACE_LABELS[bit]}</span>
+      <select data-bit="${bit}">
+        ${["A","B","X","Y"].map(v => `<option value="${v}" ${cfg.xinput_face[bit]===v?"selected":""}>${v}</option>`).join("")}
+      </select>`;
+    row.querySelector("select").onchange = async e => {
+      cfg.xinput_face[bit] = e.target.value;
+      cfg.xinput_preset = "custom";
+      await post({xinput_face: cfg.xinput_face, xinput_preset: "custom"});
+    };
+    box.appendChild(row);
+  }
+}
+
+document.querySelectorAll("[data-preset]").forEach(btn => {
+  btn.onclick = async () => {
+    const name = btn.dataset.preset;
+    cfg.xinput_face = {...FACE_PRESETS[name]};
+    cfg.xinput_preset = name;
+    renderXFace();
+    await post({xinput_face: cfg.xinput_face, xinput_preset: name});
+  };
+});
+
+function updateOutputUI() {
+  const x = cfg.output === "xinput";
+  document.getElementById("xface").style.display = x ? "block" : "none";
+  document.getElementById("xhint").style.display = x ? "block" : "none";
+}
+
+async function post(obj) {
+  await fetch("/api/config", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(obj)});
+}
+
+async function boot() {
+  const c = await (await fetch("/api/config")).json();
+  cfg = {...cfg, ...c};
+  updateEnableUI();
+  renderBinds(); renderLive();
+  const es = new EventSource("/api/state");
+  es.onmessage = ev => { state = JSON.parse(ev.data); renderLive(); };
+}
+boot();
+</script>
+</body>
+</html>
