@@ -1,6 +1,10 @@
 # PG-P4016 Translator
 
-把 **ipega PG-P4016（初音未来 Project DIVA 街机手台）** 的按键翻译成键盘事件或虚拟 Xbox 手柄，带网页配置界面，支持 macOS 与 Windows。
+把 **ipega PG-P4016（初音未来 Project DIVA 街机风格手台）** 的按键翻译成键盘事件或虚拟 Xbox 手柄，带网页配置界面，支持 macOS 与 Windows。
+
+[产品官方主页](https://www.ipega.com.cn/ps4ps3peijian/68-468.html)
+
+[Product Official Page](https://ipega.hk/ps3ps4series/76-488.html)
 
 > ## ⚠️ 关于代码来源的声明
 >
@@ -16,7 +20,10 @@
 
 ## 这是什么
 
-一台山寨 PS4 手台，伪装成 `Wire PS4 Controller`（VID:PID `2563:0119`）。
+一台 PS4 控制器，用于游玩 Project DIVA 系列游戏。
+
+本控制器在计算机上伪装成 `Wire PS4 Controller`（VID:PID `2563:0119`）。
+
 它本身没有官方配置软件，也没有可用的改键通道。这个项目绕开固件，在**用户态**读 HID 报文并重新翻译输出：
 
 ```
@@ -42,6 +49,18 @@
 | 实时可视化 | 250 Hz 跟随显示当前输入状态 |
 
 ## 快速开始
+
+第一步先克隆本仓库到本地：
+
+```shell
+git clone https://github.com/wujx3433/PG-P4016-Translator
+```
+
+随后进入仓库文件夹：
+
+```shell
+cd PG-P4016-Translator
+```
 
 ### macOS
 
@@ -120,25 +139,8 @@ python diag.py        # 或 .venv/bin/python diag.py
 - 同一时间只能运行一个实例（HID 接口独占）
 - 键盘模式注入的是合成事件，极少数游戏会过滤；对这类游戏请用 XInput 模式
 - 延迟下限由设备决定：250 Hz ≈ 4 ms，软件层无法改善
-- 设备固件无公开文档，模式为编译期固定，无法切换到 Xbox/Switch 模式
+- 设备固件无公开文档，模式为编译期固定，无法硬件层面上切换到 Xbox/Switch 模式
 
 ## 许可
 
 [MIT](LICENSE)
-
----
-
-## English summary
-
-A userspace translator for the ipega PG-P4016 Hatsune Miku Project DIVA arcade controller.
-Reads raw HID reports (VID:PID `2563:0119`, 250 Hz, DS4-style report) and re-emits them as keyboard events, or as a virtual Xbox 360 pad via ViGEmBus on Windows.
-
-```bash
-./run.command     # macOS
-run.bat           # Windows
-```
-
-Then open <http://127.0.0.1:8777/>.
-
-**The code was produced with AI assistance. No warranty of any kind is provided —
-use at your own risk.** Licensed under MIT, provided "as is".
