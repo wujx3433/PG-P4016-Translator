@@ -35,6 +35,22 @@
 - 配置在网页里点，实时看到手台的按键/摇杆/触摸板状态
 - 换台电脑只要拷这个目录
 
+### 与 Steam Input 的关系
+
+本设备在系统中以 DS4 兼容 HID 的身份枚举（`2563:0119`，Report ID `0x01`，DS4 报文布局），Steam 客户端会将其识别为 PlayStation 手柄并纳入 Steam Input 的管辖范围。具体走哪条翻译路径，取决于游戏自身的输入实现：
+
+| 游戏的输入实现 | Steam 的处理方式 | 与本工具的关系 |
+|---|---|---|
+| Steam Input API（`ISteamInput`，配合 IGA / VDF 动作集） | 物理输入在 Steam 内部被翻译为 abstraction 层的 action，游戏接触不到原始设备 | 设备原生可用，无需本工具 |
+| XInput / DirectInput / RawInput / Windows.Gaming.Input | Windows 上由 Steam Overlay（安装目录下的 `GameOverlayRenderer64.dll`）hook 上述 API，并注入一个模拟 Xbox 手柄（Valve VID `0x28DE`）；macOS / Linux 上由驱动提供模拟设备 | 游戏看到的是虚拟手柄，物理设备已被 Steam 接管 |
+| 仅键盘 | Steam Input 的 Mouse & Keyboard Emulation | Steam 直接合成键鼠事件，与本工具的注入层同源 |
+
+技术附注：Steam Input 的服务端逻辑位于 Steam 客户端（`steamclient64.dll`）内部，游戏侧通过 `steam_api64.dll` 导出的 `ISteamInput` 接口访问（早期版本为 `ISteamController`），按键语义由随游戏分发的 IGA（In-Game Actions）文件与 VDF 布局描述；不使用该接口的游戏，则由 Overlay 在 API 层做 hook 与注入。这也是同一台设备在不同游戏里可能分别表现为「原生 PlayStation 手柄」与「虚拟 Xbox 手柄」的原因。
+
+> ‼️ **在 Steam 中游玩时不要启用本工具。** Steam Input 一旦接管物理设备，本工具将无法再次枚举该设备。
+>
+> 原因在于 Steam 以独占共享模式（`dwShareMode = 0`）打开该 HID 接口，其他进程的 `CreateFileW` 会收到 `ERROR_SHARING_VIOLATION (32)`。本工具会捕获该错误码，并在界面顶部给出明确提示。
+
 ## 功能
 
 | 功能 | 说明 |
@@ -117,6 +133,25 @@ python diag.py        # 或 .venv/bin/python diag.py
 
 会在同目录生成「诊断日志.txt」，里面有完整的枚举流程与错误码，提 issue 时请附上。
 
+### 设备被占用
+
+界面顶部出现红色横幅、提示「设备被其他程序独占」时，说明有别的进程以独占模式打开了这个 HID 接口。常见占用者：
+
+| 进程 / 软件 | 说明 |
+|---|---|
+| Steam（Steam Input / PlayStation 控制器支持） | 接管后会主动隐藏物理设备，避免与虚拟手柄重复 |
+| DS4Windows（Hide DS4 Controller） | 同上，通过独占模式把设备从游戏枚举中藏起来 |
+| HidHide | 白名单式隐藏，需要在配置里放行本工具 |
+| 本工具自身 | 同一时间只允许一个实例 |
+
+错误码映射如下：
+
+| 界面提示 | 底层错误 | 含义与处理 |
+|---|---|---|
+| 设备被其他程序独占 | `ERROR_SHARING_VIOLATION (32)` / macOS IOKit seize | 其他进程独占打开，关掉对应软件后重试 |
+| 打开设备被拒绝 | `ERROR_ACCESS_DENIED (5)` | 权限不足，尝试以管理员身份运行 |
+| 设备存在但打开失败 | 其他错误码 | 驱动或线材问题，运行 `diag.py` 查看细节 |
+
 ## 设备规格（实测）
 
 | 项目 | 值 |
@@ -136,11 +171,16 @@ python diag.py        # 或 .venv/bin/python diag.py
 
 ## 已知限制
 
-- 同一时间只能运行一个实例（HID 接口独占）
+- 同一时间只能运行一个实例（HID 接口独占；被其他软件占用时界面会给出具体原因）
 - 键盘模式注入的是合成事件，极少数游戏会过滤；对这类游戏请用 XInput 模式
+- 与 Steam Input 同时启用会发生输入叠加，详见上文「与 Steam Input 的关系」
 - 延迟下限由设备决定：250 Hz ≈ 4 ms，软件层无法改善
 - 设备固件无公开文档，模式为编译期固定，无法硬件层面上切换到 Xbox/Switch 模式
 
 ## 许可
 
 [MIT](LICENSE)
+
+## 更新记录
+
+- 2026-11-27：新增设备占用检测。把 `ERROR_SHARING_VIOLATION (32)`、`ERROR_ACCESS_DENIED (5)` 与 macOS 的 IOKit 独占失败映射为界面上的明确提示，取代原来一律显示「未连接」的行为。

@@ -71,7 +71,7 @@ DEFAULT_CONFIG = {
 }
 
 lock = threading.Lock()
-state = {"connected": False, "bits": [], "hat": 8,
+state = {"connected": False, "error": None, "bits": [], "hat": 8,
          "axes": {"X": 128, "Y": 128, "Z": 128, "Rz": 128},
          "rx": 0, "ry": 0, "ts": 0, "version": 0, "hz": 0}
 
@@ -263,17 +263,36 @@ def reader_loop():
                     path = d["path"]
                     break
             if not path:
+                err = None
+                if sys.platform == "win32":
+                    codes = {c for c, _ in hid.open_errors()}
+                    if 32 in codes:
+                        err = "sharing_violation"
+                    elif 5 in codes:
+                        err = "access_denied"
+                    elif codes:
+                        err = "open_failed"
                 with lock:
-                    if state["connected"]:
+                    if state["connected"] or state.get("error") != err:
                         state = {**state, "connected": False, "bits": [], "hat": 8,
+                                 "error": err,
                                  "version": state["version"] + 1, "detected": _detected}
                 time.sleep(0.5)
                 continue
             try:
                 dev = hid.device()
                 dev.open_path(path)
-            except Exception:
+            except Exception as e:
                 dev = None
+                if sys.platform == "win32":
+                    code = getattr(e, "errno", None)
+                    err = ("sharing_violation" if code == 32 else
+                           "access_denied" if code == 5 else "open_failed")
+                else:
+                    err = "exclusive_access" if "open failed" in str(e) else "open_failed"
+                with lock:
+                    state = {**state, "connected": False, "error": err,
+                             "version": state["version"] + 1}
                 time.sleep(0.5)
                 continue
         try:
@@ -299,7 +318,7 @@ def reader_loop():
             _rep_count = 0
             _rate_t = now
         with lock:
-            state = {**st, "connected": True, "ts": now, "hz": round(_rate),
+            state = {**st, "connected": True, "error": None, "ts": now, "hz": round(_rate),
                      "version": state["version"] + 1, "detected": _detected}
         try:
             apply_injection(st)

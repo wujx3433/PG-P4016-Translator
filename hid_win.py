@@ -106,6 +106,9 @@ def _guid():
     return g
 
 
+last_open_errors = []
+
+
 def _open(info_path):
     """先要读写权限，失败退回只读（部分 HID 设备拒绝写）。"""
     last = 0
@@ -116,7 +119,7 @@ def _open(info_path):
         if h is not None and h != INVALID_HANDLE_VALUE:
             return h
         last = kernel32.GetLastError()
-    raise OSError("CreateFileW 失败, lastError=%d" % last)
+    raise OSError(last, "CreateFileW 失败, lastError=%d" % last)
 
 
 def _caps(h):
@@ -144,6 +147,7 @@ def enumerate(*args):
     filt = None
     if len(args) >= 2 and args[0] is not None and args[1] is not None:
         filt = (args[0], args[1])
+    del last_open_errors[:]
     g = _guid()
     hdev = setupapi.SetupDiGetClassDevsW(ctypes.byref(g), None, None,
                                         DIGCF_PRESENT | DIGCF_DEVICEINTERFACE)
@@ -172,7 +176,8 @@ def enumerate(*args):
             path = ctypes.wstring_at(ctypes.addressof(buf) + 4)
             try:
                 h = _open(path)
-            except OSError:
+            except OSError as e:
+                last_open_errors.append((getattr(e, "errno", 0) or 0, path))
                 continue
             try:
                 attrs = HIDD_ATTRIBUTES()

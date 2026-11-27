@@ -19,3 +19,14 @@ else:
     enumerate = _h.enumerate
     device = _h.device
     backend = "hidapi"
+
+
+def open_errors():
+    """Windows ctypes 后端：最近一次枚举中打开失败的 (errno, path) 列表。"""
+    if sys.platform == "win32" and backend == "ctypes-win":
+        try:
+            from hid_win import last_open_errors
+            return list(last_open_errors)
+        except Exception:
+            return []
+    return []
